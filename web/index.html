@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TRANSIS · ASCII</title>
+<style>
+  :root {
+    --bg: #000;
+    --fg: #d6d6d6;
+    --dim: #6b6b6b;
+    --line: #1c1c1c;
+    --hl: rgba(255, 70, 70, .16);
+    --hl-bar: #ff4d4d;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--fg); }
+  body { display: flex; justify-content: center; font-family: var(--mono); }
+
+  /* 릴스와 같은 9:16 세로 화면. 폰에서는 꽉 차고, PC에서는 가운데 기둥으로 */
+  .stage {
+    width: min(100vw, calc(100dvh * 9 / 16));
+    height: 100dvh;
+    display: flex; flex-direction: column;
+    padding: 14px 14px 0;
+    cursor: pointer;
+    user-select: none;
+    position: relative;
+  }
+  /* 소리 켜기/끄기 버튼 */
+  .snd { font: inherit; font-size: 10px; letter-spacing: .08em; color: var(--fg); background: none;
+         border: 1px solid #333; border-radius: 3px; padding: 1px 6px; cursor: pointer; }
+  /* 처음 화면: 브라우저는 사용자가 한 번 눌러야 소리를 틀어 준다 */
+  .gate { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+          justify-content: center; gap: 10px; background: rgba(0,0,0,.72); z-index: 2; }
+  .ctl { display: inline-flex; align-items: center; gap: 6px; }
+  /* 소리 조절 줄: 화면 맨 아래. 아이폰 홈 막대에 가리지 않게 안전 영역만큼 띄운다 */
+  .bottom { display: flex; align-items: center; justify-content: center; gap: 10px;
+            border-top: 1px solid var(--line); padding: 8px 2px calc(8px + env(safe-area-inset-bottom));
+            font-size: 10px; color: var(--dim); letter-spacing: .08em; cursor: default; }
+  .bottom[hidden] { display: none; }
+  .bottom input { width: 140px; height: 14px; accent-color: #ff4d4d; cursor: pointer; }
+  .gate[hidden] { display: none; }   /* display:flex가 hidden 속성을 덮어쓰지 않게 */
+  .gate b { font-size: 15px; letter-spacing: .18em; color: #fff; }
+  .gate span { font-size: 10.5px; color: #9a9a9a; }
+  .gate .mute-start { margin-top: 6px; }
+  .top { display: flex; justify-content: space-between; font-size: 10px; color: var(--dim); letter-spacing: .08em; }
+  .top b { color: var(--fg); font-weight: 600; }
+
+  /* 기준 크기 0: 캔버스 크기가 거꾸로 칸 크기를 밀어 올리지 않게 (남는 높이만 차지) */
+  .art { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; }
+
+  .status { font-size: 10.5px; line-height: 1.55; color: #9a9a9a; padding: 6px 2px 8px; display: grid; grid-template-columns: 1fr auto; }
+  .status .r { text-align: right; }
+  .status b { color: var(--fg); font-weight: 600; }   /* 계정 이름은 위쪽 줄 대신 그림 바로 아래에 */
+
+  .code { flex: 0 0 38%; border-top: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .code-head { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--dim); padding: 7px 2px; }
+  .code-head .file { color: var(--fg); }
+  .code-body { flex: 1; overflow: hidden; font-size: 10.5px; line-height: 1.7; }
+  .ln { display: flex; white-space: pre; padding-right: 6px; }
+  .ln .n { flex: 0 0 34px; text-align: right; padding-right: 12px; color: #4a4a4a; }
+  .ln .t { overflow: hidden; text-overflow: clip; }
+  .ln.hidden .t { visibility: hidden; }
+  .ln.cur { background: var(--hl); box-shadow: inset 2px 0 0 var(--hl-bar); }
+  .ln.cur .n { color: #fff; }
+
+  /* 파이썬 문법 색 */
+  .k { color: #ff7b72; } .s { color: #a5d6ff; } .c { color: #6e7681; }
+  .d { color: #79c0ff; } .f { color: #d2a8ff; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage" title="누르면 처음부터">
+  <div class="top"><span>TRANSIS</span><span id="right">ASCII CODE ART</span></div>
+  <div class="gate" id="gate" hidden>
+    <b>▶ TAP TO PLAY</b>
+    <span>♪ Daniel Leggs — Yesterday</span>
+    <button class="snd mute-start" id="silent">소리 없이 보기</button>
+  </div>
+  <div class="art"><canvas id="cv"></canvas></div>
+  <div class="status">
+    <span id="s1"><b>@trendportal</b> · 2026</span><span class="r" id="s2"></span>
+    <span id="s3"></span><span class="r" id="s4"></span>
+  </div>
+  <div class="code">
+    <div class="code-head"><span>py&nbsp;&nbsp;<span class="file" id="fname"></span></span><span id="state"></span></div>
+    <div class="code-body" id="code"></div>
+  </div>
+  <div class="bottom" id="bottom" hidden></div>
+</div>
+
+<script>
+// 어떤 작품을 띄울지는 주소 뒤 ?art=d 로 고른다 (나중에 a, b를 같은 화면에 붙이려고)
+const art = new URLSearchParams(location.search).get("art") || "d";
+const tag = document.createElement("script");
+tag.src = `${art}/frames.js`;
+tag.onload = () => start(window.ART);
+document.head.appendChild(tag);
+
+function start(A) {
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  const codeEl = document.getElementById("code");
+  const CELL = 0.55;        // transis_d.py와 같은 칸 비율이어야 얼굴이 안 늘어난다
+
+  // ── 코드 창: 파이썬 소스를 줄마다 색칠해서 미리 깔아 둔다
+  document.getElementById("fname").textContent = A.name;
+  const lines = A.source.replace(/\n$/, "").split("\n");
+  let inDoc = false;
+  const lineEls = lines.map((src, i) => {
+    const el = document.createElement("div");
+    el.className = "ln hidden";
+    let html;
+    [html, inDoc] = highlight(src, inDoc);
+    el.innerHTML = `<span class="n">${i + 1}</span><span class="t">${html || " "}</span>`;
+    codeEl.appendChild(el);
+    return el;
+  });
+  // 마지막 줄도 현재 줄 자리(위에서 8번째 줄)에 멈추도록 아래에 빈 여백을 깐다
+  const spacer = document.createElement("div");
+  codeEl.appendChild(spacer);
+
+  // ── 캔버스 크기: 화면 칸에 꽉 차게, 글자 칸 비율은 유지
+  let cw, ch, font;
+  function fit() {
+    const box = cv.parentElement.getBoundingClientRect();
+    cw = Math.min(box.width / A.cols, box.height * CELL / A.rows);
+    ch = cw / CELL;
+    const dpr = window.devicePixelRatio || 1;
+    cv.style.width = `${cw * A.cols}px`;
+    cv.style.height = `${ch * A.rows}px`;
+    cv.width = Math.round(cw * A.cols * dpr);
+    cv.height = Math.round(ch * A.rows * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    font = `${cw / 0.6}px ${getComputedStyle(document.body).fontFamily}`;
+    ctx.font = font;
+    ctx.textBaseline = "top";
+    spacer.style.height = `${codeEl.clientHeight}px`;
+  }
+  // 창 크기뿐 아니라 그림 칸 크기가 바뀔 때마다 다시 맞춘다
+  // (아래 소리 조절 줄이 나중에 나타나면 그림 칸이 줄어드는데, resize만 들으면 놓친다)
+  fit();
+  new ResizeObserver(fit).observe(cv.parentElement);
+
+  const PAL = Array.from({ length: 127 - 35 }, (_, i) => String.fromCharCode(35 + i)).filter(c => c !== "\\").join("");
+  const palIndex = {};
+  [...PAL].forEach((c, i) => (palIndex[c] = i));
+
+  function draw(f) {
+    const [chars, cols, hchars, hcols] = A.frames[f];
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    let letters = 0;
+    if (hchars) {
+      // 로고 고해상도 층: 글자를 1/scale 크기로 줄여 더 촘촘한 격자에 그린다 (로고 윤곽이 덜 거칠게)
+      const H = A.hi, s = H.scale, hw = cw / s, hh = ch / s;
+      ctx.font = `${hw / 0.6}px ${getComputedStyle(document.body).fontFamily}`;
+      for (let i = 0; i < hchars.length; i++) {
+        const c = hchars[i];
+        if (c === " ") continue;
+        letters++;
+        ctx.fillStyle = A.palette[palIndex[hcols[i]]];
+        ctx.fillText(c, H.left * cw + (i % H.cols) * hw, H.top * ch + Math.floor(i / H.cols) * hh);
+      }
+      ctx.font = font;
+    }
+    for (let i = 0; i < chars.length; i++) {
+      const c = chars[i];
+      if (c === " ") continue;
+      letters++;
+      ctx.fillStyle = A.palette[palIndex[cols[i]]];
+      ctx.fillText(c, (i % A.cols) * cw, Math.floor(i / A.cols) * ch);
+    }
+    return letters;
+  }
+
+  // ── 재생: 그려지는 동안 코드가 함께 내려가고, 다 그리면 반복 구간을 돈다
+  let t0 = performance.now();
+  let base = 0;              // 시계가 멈춘 지점(초). 노래가 끝난 뒤엔 여기서부터 이어서 센다
+  let running = true;
+  let shown = -1;
+  const total = A.frames.length;
+  const idleLen = total - A.build;
+
+  // 다시 재생 버튼: 화면 아무 데나 눌러도 처음부터지만, 그걸 모르는 사람을 위해 눈에 보이게 둔다
+  const right = document.getElementById("right");
+  right.innerHTML = `<span class="ctl"><button class="snd" id="replay" title="처음부터 다시">↻ 다시</button></span>`;
+  document.getElementById("replay").addEventListener("click", e => { e.stopPropagation(); restart(); });
+
+  // ── 노래: 파일을 통째로 받아 Web Audio로 한 번 튼다.
+  // 시계는 노래 쪽(AudioContext.currentTime)을 쓴다 → 그림이 노래와 어긋나지 않는다.
+  // 노래가 끝난 뒤에도 AudioContext의 시계는 계속 가므로, 그림은 그대로 반복 화면을 돈다.
+  let ac = null, gain = null, song = null, src = null, startAt = 0, muted = false, synced = false;
+  if (A.audio) {
+    running = false;
+    const gate = document.getElementById("gate");
+    gate.hidden = false;
+    // 소리 조절은 화면 맨 아래 줄에 둔다 (위쪽에는 ↻ 다시만)
+    const bottom = document.getElementById("bottom");
+    bottom.innerHTML = `<span>VOL</span><input type="range" id="vol" min="0" max="100" aria-label="볼륨"><button class="snd" id="snd">♪ ON</button>`;
+    bottom.hidden = false;
+    bottom.addEventListener("click", e => e.stopPropagation());   // 줄의 빈 곳을 눌러도 처음부터 다시 시작하지 않게
+    const snd = document.getElementById("snd");
+    const vol = document.getElementById("vol");
+
+    // 볼륨: 기본 25%. 한 번 바꾸면 다음에 열어도 기억한다 (기본값을 바꿔서 저장 이름도 새로)
+    const KEY = "transis-vol25";
+    vol.value = localStorage.getItem(KEY) ?? 25;
+    const applyVolume = () => {
+      if (gain) gain.gain.value = muted ? 0 : vol.value / 100;   // 음소거는 소리만 0, 노래 시계는 계속 간다
+      localStorage.setItem(KEY, vol.value);
+    };
+    const setMuted = m => { muted = m; snd.textContent = m ? "♪ OFF" : "♪ ON"; applyVolume(); };
+    snd.addEventListener("click", e => { e.stopPropagation(); setMuted(!muted); });
+    for (const ev of ["click", "pointerdown", "touchstart"]) vol.addEventListener(ev, e => e.stopPropagation());
+    vol.addEventListener("input", applyVolume);
+
+    const raw = fetch(`${art}/${A.audio}`).then(r => r.arrayBuffer());   // 받는 건 미리, 해독은 누른 뒤에
+
+    const begin = m => {
+      // AudioContext는 사용자가 누른 순간에만 소리를 낼 수 있다
+      if (!ac) {
+        try {
+          if (navigator.audioSession) navigator.audioSession.type = "playback";   // 아이폰 무음 스위치를 켜 둬도 들리게
+          ac = new (window.AudioContext || window.webkitAudioContext)();
+          gain = ac.createGain();
+          gain.connect(ac.destination);
+          raw.then(b => ac.decodeAudioData(b)).then(buf => {
+            song = buf;
+            if (running) playFrom(clock(performance.now()));   // 해독이 늦게 끝나면 지금 위치부터 합류
+          }).catch(() => {});                                      // 못 받으면 소리 없이 화면 시계로 돈다
+        } catch { ac = null; }
+      }
+      if (ac) ac.resume();
+      setMuted(m);
+      gate.hidden = true;
+      restart();
+    };
+    gate.addEventListener("click", e => { e.stopPropagation(); begin(false); });
+    document.getElementById("silent").addEventListener("click", e => { e.stopPropagation(); begin(true); });
+  }
+
+  function playFrom(t) {
+    if (!song) return;
+    if (src) { try { src.stop(); } catch {} }
+    src = ac.createBufferSource();
+    src.buffer = song;
+    src.connect(gain);
+    if (t < song.duration) src.start(0, t);   // 해독이 노래 길이보다 늦게 끝났으면 소리는 건너뛰고 시계만 맞춘다
+    startAt = ac.currentTime - t;
+    synced = true;
+  }
+
+  function restart() {
+    base = 0;
+    t0 = performance.now();
+    shown = -1;
+    running = true;
+    if (ac && ac.state !== "running") ac.resume();   // 누르는 순간이라 멈춰 있던 오디오도 깨울 수 있다
+    playFrom(0);
+  }
+
+  function clock(now) {
+    if (!running) return 0;
+    const wall = base + Math.max(0, now - t0) / 1000;
+    if (src && ac.state === "running") {
+      // 노래를 튼 뒤 흐른 시간 (노래가 끝난 뒤에도 계속 늘어난다 → 그림은 반복 화면을 돈다).
+      // outputLatency = 스피커에서 실제로 소리가 나기까지 밀리는 시간. 그만큼 그림도 늦춘다
+      const lag = Math.min(Math.max(ac.outputLatency || 0, 0), 0.5);
+      let t = ac.currentTime - startAt - lag;
+      // 오디오가 멈춰 있던 사이(탭 전환, 아이폰 잠금 등) 화면 시계만 흘렀다면 노래를 그 자리로 옮겨 다시 맞춘다
+      if (Math.abs(t - wall) > 0.25 && !synced) { playFrom(wall); t = wall; }
+      synced = true;
+      base = t; t0 = now;
+      return Math.max(0, t);
+    }
+    synced = false;          // 오디오가 멈춘 동안은 화면 시계로 그린다 → 그림이 얼지 않는다
+    return wall;
+  }
+
+  function frameAt(t) {
+    const f0 = Math.max(0, Math.floor(t * A.fps));
+    if (A.loop_sec) {
+      // 반복 구간은 프레임 수가 아니라 노래 시간으로 위치를 고른다 (박이 밀리지 않게)
+      if (t < A.build_sec) return [Math.min(f0, A.build - 1), f0];
+      const ph = ((t - A.build_sec) / A.loop_sec) % 1;
+      return [A.build + Math.min(idleLen - 1, Math.floor(ph * idleLen)), f0];
+    }
+    return [f0 < A.build ? f0 : A.build + ((f0 - A.build) % idleLen), f0];
+  }
+
+  function tick(now) {
+    const [f, f0] = frameAt(clock(now));
+    const letters = draw(f);
+
+    const upto = f0 < A.build ? Math.ceil(lines.length * (f0 + 1) / A.build) : lines.length;
+    if (upto !== shown) {
+      for (let i = 0; i < lines.length; i++) {
+        lineEls[i].classList.toggle("hidden", i >= upto);
+        lineEls[i].classList.toggle("cur", i === upto - 1);
+      }
+      const cur = lineEls[upto - 1];
+      // 현재 줄(빨간 띠)을 위에서 8번째 줄에 둔다 → 방금 그린 코드 7줄 + 현재 줄이 보인다.
+      // 창이 아주 낮으면 맨 아래에서 한 줄 위까지만 내린다
+      const lh = cur.offsetHeight;
+      codeEl.scrollTop = cur.offsetTop - codeEl.offsetTop - Math.min(7 * lh, codeEl.clientHeight - 2 * lh);
+      shown = upto;
+    }
+
+    const building = f0 < A.build;
+    document.getElementById("s2").textContent = building ? `scan ${Math.round(f0 / A.build * 100)}%` : "breathing";
+    document.getElementById("s3").textContent = `letters ${letters.toLocaleString("en-US")}`;
+    document.getElementById("s4").textContent = `frame ${String(f + 1).padStart(3, "0")}/${total}`;
+    document.getElementById("state").textContent = building ? "running…" : `done · ${A.fps} fps`;
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  document.getElementById("stage").addEventListener("click", restart);
+}
+
+// 한 줄짜리 파이썬 색칠기. 여러 줄 docstring 안인지(inDoc)만 줄 사이로 넘겨준다
+function highlight(src, inDoc) {
+  const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const q = src.indexOf('"""');
+  if (inDoc || (q !== -1 && src.indexOf('"""', q + 3) === -1 && src.trim().startsWith('"""'))) {
+    const closes = inDoc && q !== -1;
+    return [`<span class="s">${esc(src)}</span>`, inDoc ? !closes : true];
+  }
+  const re = /(#.*$)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b(def|return|for|in|if|elif|else|import|from|as|not|and|or|while|with|try|finally|continue|break|True|False|None|lambda|is)\b|\b(\d+(?:\.\d+)?)\b|(\w+)(?=\()/g;
+  let out = "", last = 0, m;
+  while ((m = re.exec(src))) {
+    out += esc(src.slice(last, m.index));
+    const cls = m[1] ? "c" : m[2] ? "s" : m[3] ? "k" : m[4] ? "d" : "f";
+    out += `<span class="${cls}">${esc(m[0])}</span>`;
+    last = re.lastIndex;
+  }
+  return [out + esc(src.slice(last)), false];
+}
+</script>
+</body>
+</html>
