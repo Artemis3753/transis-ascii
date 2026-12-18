@@ -2,7 +2,7 @@
 
 ASCII-art animations of **Transis**, the plush mascot of [Trend Portal](https://trendportal.kr), redrawn from a photo as colored text and played in a 9:16 web player.
 
-**Live demo:** https://transis-ascii.vercel.app (the default piece is D; add `?art=a` for A)
+**Live demo:** https://transis-ascii.vercel.app/?art=a (the default piece is https://transis-ascii.vercel.app, D)
 
 ## The two pieces
 
